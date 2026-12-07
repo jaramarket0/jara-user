@@ -248,27 +248,40 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
-                    onPressed: _looking
-                        ? null
-                        : () {
-                            // Always hand back the pin's own coordinates: the
-                            // reverse lookup names the point, it doesn't move it.
-                            final p = place;
-                            Get.back(
-                              result: OsmPlace(
-                                latitude: _center.latitude,
-                                longitude: _center.longitude,
-                                displayName: p?.displayName ?? '',
-                                road: p?.road ?? '',
-                                houseNumber: p?.houseNumber ?? '',
-                                suburb: p?.suburb ?? '',
-                                city: p?.city ?? '',
-                                lga: p?.lga ?? '',
-                                state: p?.state ?? '',
-                                postcode: p?.postcode ?? '',
-                              ),
-                            );
-                          },
+                    // NEVER disabled. The pin's coordinates are always
+                    // known -- they are just the centre of the map -- and the
+                    // address text is cosmetic. Blocking the only way off
+                    // this screen because a NAME lookup is in flight (or
+                    // stuck behind Nominatim's one-request-per-second limit)
+                    // leaves the customer with a dead button and no way out.
+                    onPressed: () {
+                      // Always hand back the pin's own coordinates: the
+                      // reverse lookup names the point, it doesn't move it.
+                      final p = place;
+                      final picked = OsmPlace(
+                        latitude: _center.latitude,
+                        longitude: _center.longitude,
+                        displayName: p?.displayName ?? '',
+                        road: p?.road ?? '',
+                        houseNumber: p?.houseNumber ?? '',
+                        suburb: p?.suburb ?? '',
+                        city: p?.city ?? '',
+                        lga: p?.lga ?? '',
+                        state: p?.state ?? '',
+                        postcode: p?.postcode ?? '',
+                      );
+                      // Pop through THIS route's navigator rather than
+                      // Get.back(): this screen is opened from inside a
+                      // bottom sheet, and Get.back() works off the global
+                      // key, where an open sheet/dialog/snackbar can absorb
+                      // the call and leave this screen sitting there.
+                      final navigator = Navigator.of(context);
+                      if (navigator.canPop()) {
+                        navigator.pop(picked);
+                      } else {
+                        Get.back(result: picked);
+                      }
+                    },
                     child: const Text('Use this location',
                         style: TextStyle(
                             fontFamily: 'Poppins',

@@ -42,6 +42,14 @@ class CheckoutAddressChangeController extends GetxController {
   List<String> states = [];
   List<String> lgas = [];
 
+  /// The address being edited, when there is one.
+  ///
+  /// Null means "create a new address". Set, and we PATCH that row instead
+  /// of POSTing another one -- otherwise correcting a typo three times
+  /// leaves four addresses on the account and the apps have to guess which
+  /// is current.
+  int? editingAddressId;
+
   /// The point the customer confirmed, either by picking a suggestion or by
   /// dropping a pin. Null means we still have to work it out from the text.
   final Rx<OsmPlace?> pickedPlace = Rx<OsmPlace?>(null);
@@ -250,10 +258,32 @@ class CheckoutAddressChangeController extends GetxController {
     return pickedPlace.value != null && pickedPlace.value != coarse;
   }
 
+  /// The address line to save.
+  ///
+  /// Dropping a pin without typing anything is a perfectly normal way to
+  /// give an address -- arguably a better one -- so when the field is empty
+  /// this falls back to what the map resolved. Previously the typed field
+  /// was the only source, which meant a pinned address was saved as an
+  /// EMPTY line and the checkout page then had nothing to show.
+  String get addressLine {
+    final typed = contactAddressController.text.trim();
+    if (typed.isNotEmpty) return typed;
+    final picked = pickedPlace.value;
+    if (picked == null) return '';
+    final parts = [picked.title, picked.subtitle]
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toSet()
+        .toList();
+    return parts.join(', ');
+  }
+
   isValid() {
     return selectedStateId != null &&
         selectedLGAId != null &&
-        contactAddressController.text.isNotEmpty &&
+        // A pin counts as an address. Requiring typed text here is what made
+        // Save Address do nothing at all for anyone who pinned on the map.
+        addressLine.isNotEmpty &&
         contactNumberController.text.isNotEmpty;
   }
 
@@ -336,7 +366,7 @@ class CheckoutAddressChangeController extends GetxController {
       'country_id': selectedCountryId,
       'state_id': selectedStateId,
       'lga_id': selectedLGAId,
-      'contact_address': contactAddressController.text,
+      'contact_address': addressLine,
       'phone_number': contactNumberController.text,
       'is_default': isDefault.value,
       'latitude': coordinates['latitude'],
@@ -346,7 +376,10 @@ class CheckoutAddressChangeController extends GetxController {
     myLog.log('Updating address data: $addressData');
 
     try {
-      final response = await _apiService.addCheckoutAddress(addressData);
+      final editing = editingAddressId;
+      final response = editing == null
+          ? await _apiService.addCheckoutAddress(addressData)
+          : await _apiService.updateAddress(editing, addressData);
       isLoading.value = false;
 
       if (response.statusCode == 200 || response.statusCode == 201) {
@@ -354,8 +387,11 @@ class CheckoutAddressChangeController extends GetxController {
         myLog.log('Address updated successfully: ${response.body}');
         AppFeedback.showSuccess('Address updated successfully.');
 
-        final addressId = extractIdFromResponse(response.body);
-        final contactAddressText = contactAddressController.text;
+        final addressId =
+            editing ?? extractIdFromResponse(response.body);
+        // Read BEFORE clearing the fields, and via addressLine so a pinned
+        // address survives into what the checkout page is handed back.
+        final contactAddressText = addressLine;
         final phoneNumberText = contactNumberController.text;
         contactAddressController.text = '';
         contactNumberController.text = '';
@@ -404,7 +440,7 @@ class CheckoutAddressChangeController extends GetxController {
       'country_id': selectedCountryId,
       'state_id': selectedStateId,
       'lga_id': selectedLGAId,
-      'contact_address': contactAddressController.text,
+      'contact_address': addressLine,
       'phone_number': contactNumberController.text,
       'is_default': isDefault.value,
       'latitude': coordinates['latitude'],
@@ -426,7 +462,7 @@ class CheckoutAddressChangeController extends GetxController {
           'id': addressId,
           'state': selectedState1,
           'lga': selectedLGA1,
-          'contact_address': contactAddressController.text,
+          'contact_address': addressLine,
           'phone_number': contactNumberController.text,
           'is_default': isDefault.value.toString(),
         };

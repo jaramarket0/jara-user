@@ -232,7 +232,7 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
               const SizedBox(height: 20),
               const Text(
-                "Welcome! please enter your details.",
+                "Welcome! Please enter your details.",
                 style: TextStyle(
                   fontSize: 16,
                   color: Colors.grey,

@@ -69,6 +69,12 @@ class OrderData {
   final List<OrderItem> items;
   final OrderProgress? progress;
 
+  /// Handover code the rider asks for at the door. The server only sends it
+  /// once the order is actually on its way, so null here means "not out for
+  /// delivery yet" rather than "missing".
+  final String? deliveryCode;
+  final String? riderName;
+
   OrderData({
     required this.id,
     required this.reference,
@@ -85,6 +91,8 @@ class OrderData {
     required this.createdAt,
     required this.items,
     this.progress,
+    this.deliveryCode,
+    this.riderName,
   });
 
   factory OrderData.fromJson(Map<String, dynamic> json) {
@@ -113,8 +121,14 @@ class OrderData {
       progress: json['progress'] is Map<String, dynamic>
           ? OrderProgress.fromJson(json['progress'] as Map<String, dynamic>)
           : null,
+      deliveryCode: json['delivery_code']?.toString(),
+      riderName: json['rider_name']?.toString(),
     );
   }
+
+  /// True when there is a rider at or near the door and a code to hand over.
+  bool get isOutForDelivery =>
+      (deliveryCode ?? '').isNotEmpty && status == 'in_transit';
 
   String get itemsSummary {
     if (items.isEmpty) return 'No items';

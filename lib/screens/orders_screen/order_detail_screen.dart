@@ -152,6 +152,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildStatusCard(),
+                    // Directly under the status, above everything else: when
+                    // a rider is at the door this is the only thing on the
+                    // screen the customer needs.
+                    if (_order.isOutForDelivery) ...[
+                      const SizedBox(height: 12),
+                      _buildDeliveryCode(),
+                    ],
                     if (_order.progress?.canMarkReceived == true) ...[
                       const SizedBox(height: 12),
                       _buildReceiveButton(),
@@ -199,6 +206,99 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 color: Color(0xFF212429),
               ),
               overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The handover code, for the rider at the door.
+  ///
+  /// Deliberately the loudest thing on the screen while an order is out for
+  /// delivery: the customer has seconds to find it with someone waiting, and
+  /// a code buried in a details list is a code nobody finds in time. Big
+  /// digits, wide tracking, readable at arm's length.
+  Widget _buildDeliveryCode() {
+    final code = _order.deliveryCode ?? '';
+    final rider = _order.riderName;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF17202A),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.pedal_bike_rounded,
+                  color: Color(0xFFFFAA00), size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  rider == null || rider.isEmpty
+                      ? 'Out for delivery'
+                      : '$rider is on the way',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: 'Poppins',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'GIVE THIS CODE TO YOUR RIDER',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .6),
+              fontSize: 10,
+              letterSpacing: 1.2,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'Poppins',
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final digit in code.split(''))
+                Container(
+                  width: 52,
+                  height: 62,
+                  margin: const EdgeInsets.symmetric(horizontal: 5),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: .18)),
+                  ),
+                  child: Text(
+                    digit,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'Poppins',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Only read it out once your items are actually in your hands.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: .55),
+              fontSize: 11,
+              height: 1.4,
+              fontFamily: 'Poppins',
             ),
           ),
         ],

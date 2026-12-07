@@ -107,14 +107,38 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Saving happens on another screen, so without this the card keeps showing
   /// the snapshot from before — which is why a newly added address only
   /// appeared after leaving checkout and coming back.
-  Future<void> _reloadAddress() async {
+  /// Re-reads the saved addresses and shows the right one.
+  ///
+  /// [preferId] is the address just saved. Without it this took whichever
+  /// row happened to come back first, which is how saving a new address
+  /// could leave an older one on screen -- every save creates a NEW row, so
+  /// "first" and "the one I just chose" are not the same thing.
+  Future<void> _reloadAddress({int? preferId}) async {
     try {
       final fetched = await cartController.getCheckoutAddress();
       final rows = fetched is Map ? fetched['data'] : null;
       if (rows is! List || rows.isEmpty || rows.first is! Map) return;
       if (!mounted) return;
 
-      final row = rows.first as Map;
+      final maps = rows.whereType<Map>().toList();
+      if (maps.isEmpty) return;
+
+      // The one just saved, else the default, else the first.
+      Map? chosen;
+      if (preferId != null) {
+        for (final row in maps) {
+          if (row['id'] == preferId) {
+            chosen = row;
+            break;
+          }
+        }
+      }
+      chosen ??= maps.firstWhere(
+        (row) => row['is_default'] == true || row['is_default'] == 'true',
+        orElse: () => maps.first,
+      );
+
+      final row = chosen;
       setState(() {
         _orderAddress = row;
         // The stored row is now the source of truth, so drop the in-memory
@@ -795,12 +819,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   arguments: {
                                     'isFromProfile':
                                         _orderAddress.isEmpty ? true : false,
+                                    'addressId':
+                                        controller.selectedAddressId.value,
                                   });
                               if (changed is Map && changed.isNotEmpty) {
                                 setState(() {
                                   result = changed;
-                                  controller.selectedAddress.value =
-                                      changed['contact_address'] ?? '';
+                                  // Never blank what is on screen: an
+                                  // empty line back from the editor means
+                                  // "nothing new", not "clear the address".
+                                  final line = (changed['contact_address'] ?? '')
+                                      .toString()
+                                      .trim();
+                                  if (line.isNotEmpty) {
+                                    controller.selectedAddress.value = line;
+                                  }
                                   controller.selectedCountry.value =
                                       changed['country'] ?? '';
                                   controller.selectedState.value =
@@ -814,7 +847,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                         changed['id'] as int;
                                   }
                                 });
-                                await _reloadAddress();
+                                await _reloadAddress(
+                                    preferId: changed['id'] is int
+                                        ? changed['id'] as int
+                                        : null);
                               }
                             },
                           );
@@ -829,12 +865,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 arguments: {
                                   'isFromProfile':
                                       _orderAddress.isEmpty ? true : false,
+                                  'addressId':
+                                      controller.selectedAddressId.value,
                                 });
                             if (newAddress is Map && newAddress.isNotEmpty) {
                               setState(() {
                                 result = newAddress;
-                                controller.selectedAddress.value =
-                                    newAddress['contact_address'] ?? '';
+                                final line = (newAddress['contact_address'] ?? '')
+                                    .toString()
+                                    .trim();
+                                if (line.isNotEmpty) {
+                                  controller.selectedAddress.value = line;
+                                }
                                 controller.selectedCountry.value =
                                     newAddress['country'] ?? '';
                                 controller.selectedState.value =
@@ -848,7 +890,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                       newAddress['id'] as int;
                                 }
                               });
-                              await _reloadAddress();
+                              await _reloadAddress(
+                                  preferId: newAddress['id'] is int
+                                      ? newAddress['id'] as int
+                                      : null);
                             }
                           },
                         ),

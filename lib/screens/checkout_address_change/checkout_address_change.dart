@@ -23,10 +23,15 @@ class CheckoutAddressChangeScreen extends StatefulWidget {
 class _CheckoutAddressChangeScreenState
     extends State<CheckoutAddressChangeScreen> {
   var isFromProfile = (Get.arguments as Map?)?['isFromProfile'] ?? false;
+
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
+    // Editing an existing address updates that row; adding one creates a
+    // new row. Without this every edit appended another address.
+    final argumentId = (Get.arguments as Map?)?['addressId'];
+    controller.editingAddressId =
+        (isFromProfile == true || argumentId is! int) ? null : argumentId;
     controller.fetchStates();
   }
 
