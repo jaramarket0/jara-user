@@ -19,7 +19,10 @@ class CheckoutButtonPaystack extends StatelessWidget {
   /// Fired once the customer has entered an address manually. The address is
   /// saved on another screen, so checkout has to be told to re-read it -
   /// otherwise the card keeps showing whatever it was built with.
-  final Future<void> Function()? onAddressChanged;
+  /// Takes the id of the address that should end up selected. Without
+  /// it the checkout screen re-resolves to the DEFAULT address, which
+  /// would silently discard a location the customer just detected.
+  final Future<void> Function({int? preferId})? onAddressChanged;
   final String title;
   final double amount;
   final Color? color;
@@ -102,18 +105,31 @@ class CheckoutButtonPaystack extends StatelessWidget {
                           .saveDetectedLocationAsAddress(location);
                       OverlayLoadingProgress.stop();
 
-                      if (!saved) {
+                      // Only fall back to manual entry when the location
+                      // genuinely cannot be used. Choosing "use my current
+                      // location" and then being sent to type an address
+                      // is the worst of both, so the reasons that trigger
+                      // it are now narrow and named -- an unmatched LGA no
+                      // longer counts, it just saves without one.
+                      if (!saved.ok) {
                         Get.snackbar(
                           'Address Needed',
-                          'We couldn\'t automatically match your location to a delivery zone. Please enter your address manually.',
+                          saved.reason ??
+                              'We could not use your current location. '
+                                  'Please enter your address manually.',
                           backgroundColor: Colors.red,
                           colorText: Colors.white,
+                          duration: const Duration(seconds: 5),
                         );
                         await Get.to(() => CheckoutAddressChangeScreen(),
                             arguments: {'isFromProfile': true});
                         await onAddressChanged?.call();
                         return;
                       }
+
+                      // The detected address is saved and selected, so go
+                      // straight to payment with it.
+                      await onAddressChanged?.call(preferId: saved.addressId);
 
                       final pinToken = await showPinVerificationDialog(context);
                       if (pinToken.isEmpty) return;

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:jara_market/screens/orders_screen/models/order_model.dart';
 import 'package:jara_market/services/api_service.dart';
 
@@ -250,6 +251,34 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                 ),
               ),
+              // Calling the rider is the fix for the last-100m problem --
+              // "I cannot find your gate" -- so it sits next to their name
+              // rather than in a menu.
+              if ((_order.riderPhone ?? '').isNotEmpty)
+                InkWell(
+                  onTap: () => launchUrl(Uri.parse('tel:${_order.riderPhone}')),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.call_rounded,
+                          color: Color(0xFFFFAA00), size: 15),
+                      SizedBox(width: 6),
+                      Text('Call',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: 'Poppins',
+                          )),
+                    ]),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 14),

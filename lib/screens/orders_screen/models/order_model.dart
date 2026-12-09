@@ -74,6 +74,7 @@ class OrderData {
   /// delivery yet" rather than "missing".
   final String? deliveryCode;
   final String? riderName;
+  final String? riderPhone;
 
   OrderData({
     required this.id,
@@ -93,6 +94,7 @@ class OrderData {
     this.progress,
     this.deliveryCode,
     this.riderName,
+    this.riderPhone,
   });
 
   factory OrderData.fromJson(Map<String, dynamic> json) {
@@ -123,6 +125,7 @@ class OrderData {
           : null,
       deliveryCode: json['delivery_code']?.toString(),
       riderName: json['rider_name']?.toString(),
+      riderPhone: json['rider_phone']?.toString(),
     );
   }
 

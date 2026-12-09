@@ -19,8 +19,11 @@ class CartController extends GetxController {
   RxDouble? itemsCost;
   var mealCost = 0.0.obs;
   var serviceChargeValue = 0.0.obs;
-  // Delivery fee is location-based and comes from the backend
-  // (fetchDeliveryFee); this is only the pre-fetch placeholder.
+  // Location-based, fetched from the backend by loadDeliveryFee() in
+  // onInit. This value is only what shows for the few hundred milliseconds
+  // before that call returns -- it is never what the customer is charged,
+  // because the server recomputes the fee from the delivery address when
+  // the order is created.
   var shippingCost = 2000.0.obs;
   var totalAmount = 0.0.obs;
   RxBool isLoading = false.obs;
@@ -40,6 +43,14 @@ class CartController extends GetxController {
   void onInit() {
     super.onInit();
     fetchCorporateMinPrice();
+    // Price delivery as soon as the cart exists. Without this the cart
+    // renders the 2000 placeholder above until checkout is opened, which is
+    // the first thing that actually asks the server -- so the customer sees
+    // one delivery fee in the cart and a different one at checkout.
+    //
+    // No arguments: the endpoint falls back to the customer's default
+    // address, which is the same address checkout will pre-select.
+    loadDeliveryFee();
   }
 
   Future<void> fetchCorporateMinPrice() async {
@@ -117,10 +128,12 @@ class CartController extends GetxController {
             return price == null || price < minCustomPrice(item, ing);
           }));
 
-  /// Pull the delivery fee for a location from the backend. Called when the
-  /// cart opens (uses the customer's default address) and again whenever the
-  /// checkout address changes, so the displayed fee matches what the server
-  /// will actually charge for that destination.
+  /// Pull the delivery fee for a location from the backend.
+  ///
+  /// Called on cart open with no arguments (the endpoint then prices against
+  /// the customer's default address) and again whenever the checkout address
+  /// changes, so the fee on screen matches what the server will charge for
+  /// that destination.
   Future<void> loadDeliveryFee(
       {int? stateId, int? lgaId, int? addressId}) async {
     try {

@@ -153,6 +153,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         controller.selectedCountry.value = _addressPart(row, 'country') ?? '';
         controller.number.value = _addressPart(row, 'phone_number') ?? '';
       });
+
+      // Re-price against the address we just CHOSE, not the one
+      // getCheckoutAddress() happened to price on the way in -- that call
+      // always quotes rows.first, so picking any non-default address here
+      // would leave the summary showing the default address's fee while
+      // the server charges for this one.
+      //
+      // Passing the id rather than state/lga: the server reads the location
+      // off the saved address, so there is one source of truth for which
+      // location this order is priced against.
+      final chosenId = row['id'];
+      if (chosenId is int) {
+        await cartController.loadDeliveryFee(addressId: chosenId);
+      }
     } catch (e) {
       debugPrint('Could not reload checkout address: $e');
     }

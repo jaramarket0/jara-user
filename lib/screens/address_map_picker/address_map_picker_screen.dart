@@ -147,7 +147,14 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                     initialCenter: _center,
                     initialZoom: 16,
                     minZoom: 4,
-                    maxZoom: 19,
+                    // Past maxNativeZoom (19, the deepest OSM actually
+                    // serves) flutter_map upscales the last real tile
+                    // rather than going blank. Worth allowing here more
+                    // than anywhere: this screen exists so the customer can
+                    // put the pin on their gate rather than their street,
+                    // and stopping at 19 makes two neighbouring compounds
+                    // impossible to tell apart.
+                    maxZoom: 21,
                     onPositionChanged: (camera, hasGesture) {
                       _center = camera.center;
                       if (hasGesture) _scheduleResolve(camera.center);
@@ -157,9 +164,26 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                     TileLayer(
                       urlTemplate:
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      // Esri, when OpenStreetMap refuses a tile. Chosen as
+                      // a different operator on purpose: whatever gets us
+                      // blocked by OSM's volunteer servers cannot take the
+                      // fallback down with it. Note the {z}/{y}/{x} order,
+                      // which is Esri's, not the usual one.
+                      fallbackUrl:
+                          'https://server.arcgisonline.com/ArcGIS/rest/'
+                          'services/World_Street_Map/MapServer/tile/'
+                          '{z}/{y}/{x}',
                       // Required by the OSM tile policy; an unidentified
-                      // client gets rate-limited and then blocked.
+                      // client gets rate-limited and then blocked. The
+                      // explicit header beats userAgentPackageName, whose
+                      // generated 'flutter_map (...)' string identifies the
+                      // library rather than us -- and libraries are exactly
+                      // what OSM blocks in bulk.
                       userAgentPackageName: 'com.jaramarket.app',
+                      tileProvider: NetworkTileProvider(headers: const {
+                        'User-Agent':
+                            'JaraMarket/1.0 (+https://jaramarket.com.ng)',
+                      }),
                       maxNativeZoom: 19,
                     ),
                   ],
