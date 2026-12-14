@@ -160,7 +160,13 @@ class CheckoutController extends GetxController {
         // 00:00 (and 23:00 the day before once stored in UTC).
         orderDate: DateTime.now().toUtc().toIso8601String(),
         addressId: selectedAddressId.value,
-        deliveryType: 'pickup',
+        // 'delivery', not 'pickup'. Every order on this platform is
+        // carried to the customer's address by a rider -- that is what the
+        // whole logistics side exists for -- but the order detail screen
+        // showed "Delivery Type: Pickup" to every customer because this
+        // was hardcoded. The field is descriptive only; nothing branches
+        // on it, so this is purely what the customer is told.
+        deliveryType: 'delivery',
         // Display value only -- the backend re-resolves the delivery fee
         // from the order's address and charges that.
         shippingFee: cartController.shippingCost.value,

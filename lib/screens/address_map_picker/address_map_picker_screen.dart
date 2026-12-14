@@ -147,13 +147,12 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                     initialCenter: _center,
                     initialZoom: 16,
                     minZoom: 4,
-                    // Past maxNativeZoom (19, the deepest OSM actually
-                    // serves) flutter_map upscales the last real tile
-                    // rather than going blank. Worth allowing here more
-                    // than anywhere: this screen exists so the customer can
-                    // put the pin on their gate rather than their street,
-                    // and stopping at 19 makes two neighbouring compounds
-                    // impossible to tell apart.
+                    // Past maxNativeZoom flutter_map upscales the deepest
+                    // real tile rather than going blank. Worth allowing
+                    // here more than anywhere: this screen exists so the
+                    // customer can pin their gate rather than their
+                    // street, and a hard stop makes two neighbouring
+                    // compounds impossible to tell apart.
                     maxZoom: 21,
                     onPositionChanged: (camera, hasGesture) {
                       _center = camera.center;
@@ -162,29 +161,31 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                   ),
                   children: [
                     TileLayer(
+                      // Esri, not OpenStreetMap. OSM blocked us repeatedly,
+                      // and because it answers a blocked client with a 403
+                      // that still carries a valid PNG, flutter_map's
+                      // fallbackUrl never fires -- the picker just showed a
+                      // grey nothing. Not asking OSM is the only reliable
+                      // cure. Note the {z}/{y}/{x} order; Esri's is
+                      // reversed from the usual.
                       urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      // Esri, when OpenStreetMap refuses a tile. Chosen as
-                      // a different operator on purpose: whatever gets us
-                      // blocked by OSM's volunteer servers cannot take the
-                      // fallback down with it. Note the {z}/{y}/{x} order,
-                      // which is Esri's, not the usual one.
-                      fallbackUrl:
                           'https://server.arcgisonline.com/ArcGIS/rest/'
                           'services/World_Street_Map/MapServer/tile/'
                           '{z}/{y}/{x}',
-                      // Required by the OSM tile policy; an unidentified
-                      // client gets rate-limited and then blocked. The
-                      // explicit header beats userAgentPackageName, whose
-                      // generated 'flutter_map (...)' string identifies the
-                      // library rather than us -- and libraries are exactly
-                      // what OSM blocks in bulk.
+                      // Identify the app rather than the library. Kept
+                      // now that we are off OSM too: tile providers rate
+                      // limit anonymous clients, and 'flutter_map (...)'
+                      // names the library, not us.
                       userAgentPackageName: 'com.jaramarket.app',
+                      // Esri has less Nigerian street detail than OSM above
+                      // z16, so stop asking it for tiles it does not have
+                      // and upscale instead -- blank squares look broken,
+                      // a blurry street does not.
+                      maxNativeZoom: 17,
                       tileProvider: NetworkTileProvider(headers: const {
                         'User-Agent':
                             'JaraMarket/1.0 (+https://jaramarket.com.ng)',
                       }),
-                      maxNativeZoom: 19,
                     ),
                   ],
                 ),

@@ -528,6 +528,21 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final remaining = _order.progress?.remainingItems ?? 0;
 
     return LayoutBuilder(builder: (context, constraints) {
+      // Size each step from the width we actually have, rather than a
+      // fixed 52. Six steps at 52 need 312dp, and a 360dp phone leaves
+      // about 296dp inside the card padding -- so the row overflowed and
+      // the last step ("Delivered") hung outside the card. The Expanded
+      // connectors cannot rescue that: they can shrink to zero, but the
+      // fixed boxes still demand their full width.
+      //
+      // LayoutBuilder was already here with `constraints` unused, which is
+      // what this was for.
+      const connectorMin = 6.0;
+      final steps = _stageMeta.length;
+      final stepWidth = ((constraints.maxWidth - connectorMin * (steps - 1)) /
+              steps)
+          .clamp(34.0, 52.0);
+
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: List.generate(_stageMeta.length * 2 - 1, (i) {
@@ -537,6 +552,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             return Expanded(
               child: Container(
                 margin: const EdgeInsets.only(top: 15),
+                constraints: const BoxConstraints(minWidth: connectorMin),
                 height: 2,
                 color: done ? _primary : const Color(0xFFE0E0E0),
               ),
@@ -554,7 +570,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               meta['key'] == 'shopping' && isCurrent && remaining > 0;
 
           return SizedBox(
-            width: 52,
+            width: stepWidth,
             child: Column(
               children: [
                 Stack(

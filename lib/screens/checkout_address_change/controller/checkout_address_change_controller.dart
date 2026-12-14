@@ -239,14 +239,24 @@ class CheckoutAddressChangeController extends GetxController {
                 'Drop a pin so your rider comes to the right place.',
         style: const TextStyle(fontFamily: 'Poppins', fontSize: 13),
       ),
+      // Builder so these buttons get a context BELOW the dialog's own
+      // route. Get.back() works off the global navigator key, and this
+      // dialog is raised from inside a bottom sheet -- the sheet absorbs
+      // the call, so the buttons do nothing at all and the dialog just
+      // sits there. Navigator.of(context).pop() addresses the dialog
+      // itself and cannot be intercepted.
       actions: [
-        TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('Cancel')),
-        TextButton(
-            onPressed: () => Get.back(result: true),
-            child: const Text('Open map',
-                style: TextStyle(fontWeight: FontWeight.w600))),
+        Builder(
+          builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel')),
+        ),
+        Builder(
+          builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Open map',
+                  style: TextStyle(fontWeight: FontWeight.w600))),
+        ),
       ],
     ));
     if (confirmed != true) return false;
