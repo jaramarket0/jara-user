@@ -210,6 +210,9 @@ class Products {
   List<Ingredients>? ingredients;
   String? createdAt;
 
+  /// Categories the food is listed under (the API's `category_ids`).
+  List<int> categoryIds = const [];
+
   Products(
       {this.id,
       this.name,
@@ -230,6 +233,12 @@ class Products {
 
   Products.fromJson(Map<String, dynamic> json) {
     id = json['id'];
+    categoryIds = (json['category_ids'] is List)
+        ? (json['category_ids'] as List)
+            .map((e) => int.tryParse('$e'))
+            .whereType<int>()
+            .toList()
+        : const [];
     name = json['name'];
     description = json['description'];
     price = json['price'];

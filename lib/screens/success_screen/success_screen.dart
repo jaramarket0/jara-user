@@ -4,6 +4,8 @@ import 'package:get/get.dart';
 import 'package:jara_market/config/routes.dart';
 import 'package:jara_market/screens/cart_screen/controller/cart_controller.dart';
 import 'package:jara_market/screens/main_screen/main_screen.dart';
+import 'package:jara_market/screens/checkout_screen/controller/checkout_controller.dart';
+import 'package:jara_market/screens/checkout_screen/models/ordersuccess.dart';
 import 'package:jara_market/screens/success_screen/controller/success_controller.dart';
 import 'package:jara_market/widgets/cart_widgets/cart_summary.dart';
 import 'package:jara_market/widgets/cart_widgets/cart_summary_card.dart';
@@ -167,20 +169,14 @@ class _SuccessScreenState extends State<SuccessScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CartSummary(
-                    itemsCost: cartController.totalIngredientPrice,
-                    mealCost: cartController.mealPrepPrice,
-                    serviceCharge: cartController.calculatedServiceCharge,
-                    shippingCost: cartController.shippingCost.value,
-                    totalAmount: cartController.total.obs,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Tracking ID: YT87FE63IH29',
-                    style: TextStyle(
-                        fontSize: 12,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500),
+                  // The receipt shows what the server charged for the order
+                  // it created, not the cart's estimate -- the cart's
+                  // dispatch fee could be stale or priced for a different
+                  // address than the one the order went to.
+                  _OrderReceiptSummary(
+                    order: Get.isRegistered<CheckoutController>()
+                        ? Get.find<CheckoutController>().orderSuccessModel.data
+                        : null,
                   ),
                   const SizedBox(height: 20),
                   Row(
@@ -253,6 +249,63 @@ class _SuccessScreenState extends State<SuccessScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+class _OrderReceiptSummary extends StatelessWidget {
+  final OrderData? order;
+
+  const _OrderReceiptSummary({required this.order});
+
+  static String _naira(double v) => '\u20A6${v.toStringAsFixed(2)}';
+
+  Widget _row(String label, String value, {bool bold = false}) {
+    final style = TextStyle(
+      fontSize: bold ? 14 : 12,
+      fontFamily: 'Poppins',
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [Text(label, style: style), Text(value, style: style)],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = Get.find<CartController>();
+    // Server figures first; the cart's numbers only if the response lacked
+    // them.
+    final dispatch = order?.shippingFeeAmount ?? cart.shippingCost.value;
+    // calculatedServiceCharge is already on the whole subtotal (foods and
+    // loose ingredients), the same base the server charges on.
+    final service = order?.serviceChargeAmount ?? cart.calculatedServiceCharge;
+    final total = order?.totalAmount ?? cart.total;
+    final items = (total - dispatch - service).clamp(0, double.infinity);
+    final reference = order?.reference;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _row('Items', _naira(items.toDouble())),
+        _row('Service Charge', _naira(service)),
+        _row('Dispatch', _naira(dispatch)),
+        const SizedBox(height: 4),
+        _row('Total', _naira(total), bold: true),
+        if (reference != null && reference.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Order reference: $reference',
+            style: const TextStyle(
+                fontSize: 12, fontFamily: 'Inter', fontWeight: FontWeight.w500),
+          ),
+        ],
+      ],
     );
   }
 }

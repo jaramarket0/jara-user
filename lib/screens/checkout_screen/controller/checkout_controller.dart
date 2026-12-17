@@ -172,7 +172,9 @@ class CheckoutController extends GetxController {
         shippingFee: cartController.shippingCost.value,
         serviceCharge: cartController.calculatedServiceCharge,
         vat: 0,
-        remarks: cartController.messageController.text.isNotEmpty ? cartController.messageController.text : 'This is a sample order',
+        // Empty when the customer wrote nothing -- this used to send "This is
+        // a sample order", which vendors then saw as the customer's note.
+        remarks: cartController.messageController.text.trim(),
       );
 
       // `audio` is the local recording's file path (from cart_screen's

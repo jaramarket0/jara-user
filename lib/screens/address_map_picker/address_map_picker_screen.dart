@@ -33,6 +33,8 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
 
   late LatLng _center;
   OsmPlace? _resolved;
+  /// First tile failure, surfaced on screen. Null while tiles are fine.
+  String? _tileError;
   bool _looking = false;
   bool _locating = false;
   Timer? _debounce;
@@ -182,10 +184,27 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                       // and upscale instead -- blank squares look broken,
                       // a blurry street does not.
                       maxNativeZoom: 17,
-                      tileProvider: NetworkTileProvider(headers: const {
+                      // Must NOT be const: TileLayer writes its own
+                      // User-Agent into this map with putIfAbsent, and a
+                      // const map throws "Cannot modify unmodifiable map" --
+                      // a red screen in debug, the grey blank in release.
+                      tileProvider: NetworkTileProvider(headers: {
                         'User-Agent':
                             'JaraMarket/1.0 (+https://jaramarket.com.ng)',
                       }),
+                      // Say WHY the map is blank. A tile failure otherwise
+                      // renders as plain grey, which is indistinguishable
+                      // from a slow connection, a stale build, or a bug --
+                      // and that ambiguity has cost several rounds of
+                      // guesswork already.
+                      errorTileCallback: (tile, error, stack) {
+                        if (!mounted || _tileError != null) return;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted) {
+                            setState(() => _tileError = error.toString());
+                          }
+                        });
+                      },
                     ),
                   ],
                 ),
@@ -203,7 +222,29 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                   ),
                 ),
 
-                // OpenStreetMap's licence requires visible attribution.
+                if (_tileError != null)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    right: 10,
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFDECEA),
+                        border: Border.all(color: const Color(0xFFE5A3A3)),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Map tiles could not load.\n$_tileError',
+                        style: const TextStyle(
+                            fontSize: 11,
+                            fontFamily: 'Poppins',
+                            color: Color(0xFF8C1D18)),
+                      ),
+                    ),
+                  ),
+
+                // Tile providers require visible attribution.
                 Positioned(
                   left: 4,
                   bottom: 4,
@@ -211,7 +252,7 @@ class _AddressMapPickerScreenState extends State<AddressMapPickerScreen> {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 6, vertical: 2),
                     color: Colors.white70,
-                    child: const Text('© OpenStreetMap contributors',
+                    child: const Text('Tiles © Esri',
                         style: TextStyle(fontSize: 9, color: Colors.black87)),
                   ),
                 ),

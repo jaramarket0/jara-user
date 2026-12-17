@@ -1396,22 +1396,24 @@ class _GrainsScreenState extends State<GrainsScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: (controller.minPrice != null || controller.maxPrice != null)
-                          ? Colors.orange
-                          : Colors.grey[100],
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: IconButton(
-                      icon: Icon(Icons.tune,
-                          color: (controller.minPrice != null || controller.maxPrice != null)
-                              ? Colors.white
-                              : Colors.black87),
-                      onPressed: _openPriceFilter,
-                    ),
-                  ),
+                  // Price filter button removed from this screen (as on the
+                  // home screen). _openPriceFilter is kept for if it returns.
+                  // const SizedBox(width: 8),
+                  // Container(
+                  //   decoration: BoxDecoration(
+                  //     color: (controller.minPrice != null || controller.maxPrice != null)
+                  //         ? Colors.orange
+                  //         : Colors.grey[100],
+                  //     borderRadius: BorderRadius.circular(12),
+                  //   ),
+                  //   child: IconButton(
+                  //     icon: Icon(Icons.tune,
+                  //         color: (controller.minPrice != null || controller.maxPrice != null)
+                  //             ? Colors.white
+                  //             : Colors.black87),
+                  //     onPressed: _openPriceFilter,
+                  //   ),
+                  // ),
                 ],
               ),
             ),

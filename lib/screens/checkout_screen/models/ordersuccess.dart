@@ -52,6 +52,13 @@ class OrderData {
   List<Ingredients>? ingredients;
   String? createdAt;
 
+  /// What the server actually charged, to the kobo. The int fields above
+  /// round; receipts use these.
+  String? reference;
+  double? shippingFeeAmount;
+  double? serviceChargeAmount;
+  double? totalAmount;
+
   OrderData(
       {this.id,
       this.orderDate,
@@ -74,6 +81,10 @@ class OrderData {
     serviceCharge = _toInt(json['service_charge']);
     vat = _toInt(json['vat']);
     total = _toInt(json['total']);
+    reference = json['reference']?.toString();
+    shippingFeeAmount = double.tryParse('${json['shipping_fee'] ?? ''}');
+    serviceChargeAmount = double.tryParse('${json['service_charge'] ?? ''}');
+    totalAmount = double.tryParse('${json['total'] ?? ''}');
     status = json['status'];
     address =
         json['address'] != null ? new Address.fromJson(json['address']) : null;

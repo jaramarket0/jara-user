@@ -12,16 +12,19 @@ Map<String, dynamic> buildOrderPayload({
   required String remarks,
 }) {
   // Extract product list
-  List<Map<String, dynamic>> products = cartItems.map((item) {
+  // A food whose ingredients were all removed in the cart costs nothing
+  // there; sending it would make the server fall back to the full recipe.
+  List<Map<String, dynamic>> products =
+      cartItems.where((item) => item.ingredients.isNotEmpty).map((item) {
     return {
       "product_id": item.id,
       "quantity": item.quantity.value,
       "price": item.price, // or item.originalPrice ?? item.price
       "shopping_type": item.shoppingType.name,
-      // Corporate orders carry each ingredient's agreed custom price so the
-      // admin sees what the business is paying.
-      if (item.isCorporate)
-        "ingredients": item.ingredients
+      // Every food sends the ingredient lines the cart priced (quantities
+      // and custom prices included); the server charges exactly these after
+      // checking them, so cart, checkout and receipt agree.
+      "ingredients": item.ingredients
             .map((ing) => {
                   "ingredient_id": ing.id,
                   "quantity": ing.quantity?.value ?? 1,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as myLog;
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +36,19 @@ class _CheckoutAddressChangeScreenState
     controller.fetchStates();
   }
 
+  /// Shows "Redirecting you in 3..2..1" and then returns to the previous
+  /// screen with the saved address. Uses this screen's own Navigator rather
+  /// than Get.back(), which closes whatever is on top (a snackbar or
+  /// overlay) and could leave the customer stuck here after a save.
+  Future<void> _leaveAfterSave(Map result) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _RedirectCountdown(seconds: 3),
+    );
+    if (mounted) Navigator.of(context).pop(result);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -54,19 +68,11 @@ class _CheckoutAddressChangeScreenState
                
                 // Get.snackbar('Success', 'Address changed successfully',
                 //     backgroundColor: Colors.green, colorText: Colors.white);
-                if (isFromProfile) {
-                  var result = await controller.storeAddress();
-                  myLog.log('Result from storeAddress: $result');
-                  if (result.isNotEmpty) {
-                    Get.back(result: result);
-                  }
-                } else {
-                  var result = await controller.processUpdateCheckoutAddress();
-                  myLog.log('Result from processUpdateCheckoutAddress: $result');
-                  if (result.isNotEmpty) {
-                    Get.back(result: result);
-                  }
-                }
+                final result = isFromProfile
+                    ? await controller.storeAddress()
+                    : await controller.processUpdateCheckoutAddress();
+                myLog.log('Result from saving address: $result');
+                if (result.isNotEmpty) await _leaveAfterSave(result);
                 //Get.back();
               } else {
                 Get.snackbar('Error', 'Please select all fields',
@@ -524,6 +530,73 @@ class _CheckoutAddressChangeScreenState
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// Short notice after an address is saved; closes itself when the count hits
+/// zero.
+class _RedirectCountdown extends StatefulWidget {
+  final int seconds;
+
+  const _RedirectCountdown({required this.seconds});
+
+  @override
+  State<_RedirectCountdown> createState() => _RedirectCountdownState();
+}
+
+class _RedirectCountdownState extends State<_RedirectCountdown> {
+  late int _left = widget.seconds;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      if (_left <= 1) {
+        t.cancel();
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _left--);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.check_circle, color: Color(0xFF4CAF50), size: 48),
+            const SizedBox(height: 12),
+            const Text(
+              'Address saved',
+              style: TextStyle(
+                  fontFamily: 'Poppins',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Redirecting you in $_left...',
+              style: const TextStyle(
+                  fontFamily: 'Poppins', fontSize: 13, color: Colors.grey),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -119,9 +119,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
             final key = tab['key']!;
             final label = tab['label']!;
             final isSelected = selectedStatus == key;
+            // Same grouping as the tab contents, so e.g. a part-shopped
+            // order (raw status still "pending") counts under Shopping.
             final count = key == 'all'
                 ? orders.length
-                : orders.where((o) => o.status.toLowerCase() == key).length;
+                : orders
+                    .where((o) => OrdersController.tabForOrder(o) == key)
+                    .length;
 
             return GestureDetector(
               onTap: () => _ctrl.selectStatus(key),
@@ -153,7 +157,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         decoration: BoxDecoration(
                           color: isSelected
                               ? Colors.white.withOpacity(0.3)
-                              : _statusColor(key).withOpacity(0.15),
+                              : _tabColor(key).withOpacity(0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
@@ -162,7 +166,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color:
-                                isSelected ? Colors.white : _statusColor(key),
+                                isSelected ? Colors.white : _tabColor(key),
                           ),
                         ),
                       ),
@@ -195,18 +199,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
         return _buildEmptyState();
       }
 
+      // Grouped by the day each order was placed, newest first, with a
+      // header per day ("Today", "Yesterday", then the date).
+      final entries = _groupByDay(orders);
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        itemCount: orders.length,
-        itemBuilder: (_, i) => Obx(() => _OrderCard(
-              order: orders[i],
-              onTap: () => _openDetail(orders[i]),
-              onReorder: () => _ctrl.reorder(orders[i]),
-              isReordering: _ctrl.reorderingId.value == orders[i].id,
-              // Another reorder mid-flight disables the rest so two orders
-              // can't race into the same cart.
-              reorderEnabled: _ctrl.reorderingId.value == 0,
-            )),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        itemCount: entries.length,
+        itemBuilder: (_, i) {
+          final entry = entries[i];
+          if (entry is String) return _DayHeader(label: entry);
+          final order = entry as OrderData;
+          return Obx(() => _OrderCard(
+                order: order,
+                onTap: () => _openDetail(order),
+                onReorder: () => _ctrl.reorder(order),
+                isReordering: _ctrl.reorderingId.value == order.id,
+                // Another reorder mid-flight disables the rest so two orders
+                // can't race into the same cart.
+                reorderEnabled: _ctrl.reorderingId.value == 0,
+                onCancel: () => _ctrl.confirmAndCancel(order),
+                isCancelling: _ctrl.isCancelling.value,
+              ));
+        },
       );
     });
   }
@@ -292,13 +306,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 }
 
-Color _statusColor(String status) {
-  switch (status.toLowerCase()) {
+/// Colour for a tab's count badge. Tabs group several order statuses, so
+/// they can't borrow _statusColor: backend "completed" means admin-approved
+/// (still in progress, blue), but the Completed tab is received orders.
+Color _tabColor(String tab) {
+  switch (tab) {
     case 'completed':
-    case 'delivered':
       return const Color(0xFF4CAF50);
     case 'processing':
+      return const Color(0xFF2196F3);
+    case 'cancelled':
+      return const Color(0xFFF44336);
+    case 'pending':
+    default:
+      return const Color(0xFFFFAA00);
+  }
+}
+
+Color _statusColor(String status) {
+  switch (status.toLowerCase()) {
+    case 'received':
+      return const Color(0xFF4CAF50);
+    // Still on its way to the customer.
+    case 'processing':
     case 'accepted':
+    case 'delivered':
+    case 'completed':
+    case 'in_transit':
       return const Color(0xFF2196F3);
     case 'cancelled':
       return const Color(0xFFF44336);
@@ -310,10 +344,16 @@ Color _statusColor(String status) {
 
 String _statusLabel(String status) {
   switch (status.toLowerCase()) {
+    // Backend 'completed' is admin approval, not the customer having it;
+    // 'delivered' is vendors handing items in, not delivery to the door.
+    case 'received':
+      return 'Received';
+    case 'in_transit':
+      return 'Out for Delivery';
     case 'completed':
-      return 'Completed';
+      return 'Approved';
     case 'delivered':
-      return 'Delivered';
+      return 'Packed';
     case 'processing':
       return 'Shopping';
     case 'accepted':
@@ -324,6 +364,76 @@ String _statusLabel(String status) {
       return 'Pending';
     default:
       return status[0].toUpperCase() + status.substring(1);
+  }
+}
+
+DateTime? _placedOn(OrderData o) {
+  final raw = o.orderDate ?? o.createdAt;
+  if (raw.isEmpty) return null;
+  try {
+    return DateTime.parse(raw).toLocal();
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Flattens [orders] into a list of day headers (String) and orders, newest
+/// day first. Orders with an unreadable date go last under "Earlier".
+List<Object> _groupByDay(List<OrderData> orders) {
+  final sorted = [...orders]..sort((a, b) {
+      final da = _placedOn(a), db = _placedOn(b);
+      if (da == null && db == null) return 0;
+      if (da == null) return 1;
+      if (db == null) return -1;
+      return db.compareTo(da);
+    });
+  final out = <Object>[];
+  String? current;
+  for (final o in sorted) {
+    final label = _dayLabel(_placedOn(o));
+    if (label != current) {
+      out.add(label);
+      current = label;
+    }
+    out.add(o);
+  }
+  return out;
+}
+
+String _dayLabel(DateTime? dt) {
+  if (dt == null) return 'Earlier';
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(dt.year, dt.month, dt.day);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Yesterday';
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final base = '${weekdays[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]}';
+  return dt.year == now.year ? base : '$base ${dt.year}';
+}
+
+class _DayHeader extends StatelessWidget {
+  final String label;
+
+  const _DayHeader({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 10),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: Color(0xFF888888),
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
   }
 }
 
@@ -361,6 +471,9 @@ class _OrderCard extends StatelessWidget {
   final VoidCallback onReorder;
   final bool isReordering;
   final bool reorderEnabled;
+  /// Shown while no vendor has taken any item (server's can_cancel).
+  final VoidCallback? onCancel;
+  final bool isCancelling;
 
   const _OrderCard({
     required this.order,
@@ -368,6 +481,8 @@ class _OrderCard extends StatelessWidget {
     required this.onReorder,
     this.isReordering = false,
     this.reorderEnabled = true,
+    this.onCancel,
+    this.isCancelling = false,
   });
 
   /// Reordering is offered once an order is done with -- the customer has it
@@ -378,7 +493,7 @@ class _OrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(order.status);
+    final statusColor = _statusColor(order.displayStatus);
 
     return GestureDetector(
       onTap: onTap,
@@ -421,18 +536,24 @@ class _OrderCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // What was ordered reads first; the reference is
+                            // detail for support calls.
                             Text(
-                              'Order #${order.reference}',
+                              order.title,
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF212429),
                               ),
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              _formatDate(order.orderDate ?? order.createdAt),
+                              'Order #${order.reference} · '
+                              '${_formatDate(order.orderDate ?? order.createdAt)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF888888),
@@ -441,7 +562,7 @@ class _OrderCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      _StatusBadge(status: order.status),
+                      _StatusBadge(status: order.displayStatus),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -513,6 +634,16 @@ class _OrderCard extends StatelessWidget {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (order.canCancel && onCancel != null) ...[
+                            _ActionButton(
+                              label: 'Cancel',
+                              color: const Color(0xFFF44336),
+                              outline: true,
+                              loading: isCancelling,
+                              onTap: onCancel!,
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           if (_isFinished) ...[
                             _ActionButton(
                               label: 'Reorder',

@@ -24,14 +24,19 @@ class AppHeader extends StatelessWidget {
               icon: const Icon(Icons.close),
               onPressed: onBackPressed,
             ),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
+          // Takes whatever the buttons leave; a long title used to push the
+          // bag icon 34px off narrow screens.
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
-          const Spacer(),
           if (showSearch)
             IconButton(
               icon: SvgPicture.asset('assets/images/bag.svg'),

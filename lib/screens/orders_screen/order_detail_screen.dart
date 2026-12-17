@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:jara_market/screens/orders_screen/models/order_model.dart';
 import 'package:jara_market/services/api_service.dart';
+import 'package:get/get.dart';
+import 'package:jara_market/screens/orders_screen/controller/orders_controller.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final OrderData order;
@@ -51,7 +53,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 
   bool get _isActive =>
       _order.progress?.isActive ??
-      !['completed', 'cancelled'].contains(_order.status.toLowerCase());
+      !['received', 'cancelled'].contains(_order.status.toLowerCase());
 
   Future<void> _refresh({bool silent = false}) async {
     if (_refreshing) return;
@@ -80,12 +82,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Color get _statusColor {
-    switch (_order.status.toLowerCase()) {
-      case 'completed':
-      case 'delivered':
+    switch (_order.displayStatus.toLowerCase()) {
+      case 'received':
         return const Color(0xFF4CAF50);
       case 'processing':
       case 'accepted':
+      case 'delivered':
+      case 'completed':
+      case 'in_transit':
         return const Color(0xFF2196F3);
       case 'cancelled':
         return const Color(0xFFF44336);
@@ -170,9 +174,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     _buildItemsList(),
                     const SizedBox(height: 16),
                     _buildPriceBreakdown(),
-                    if (_order.remarks?.isNotEmpty == true) ...[
-                      const SizedBox(height: 16),
-                      _buildRemarks(),
+                    const SizedBox(height: 16),
+                    _buildRemarks(),
+                    if (_order.canCancel) ...[
+                      const SizedBox(height: 20),
+                      _buildCancelButton(),
                     ],
                     const SizedBox(height: 24),
                   ],
@@ -183,6 +189,39 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Offered only while no vendor has taken any item (server's can_cancel).
+  Widget _buildCancelButton() {
+    final ctrl = Get.isRegistered<OrdersController>()
+        ? Get.find<OrdersController>()
+        : Get.put(OrdersController());
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: Obx(() => OutlinedButton(
+            onPressed: ctrl.isCancelling.value
+                ? null
+                : () async {
+                    final cancelled = await ctrl.confirmAndCancel(_order);
+                    if (cancelled) await _refresh(silent: true);
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFF44336),
+              side: const BorderSide(color: Color(0xFFF44336)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child: ctrl.isCancelling.value
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Color(0xFFF44336)))
+                : const Text('Cancel order',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
+          )),
     );
   }
 
@@ -198,15 +237,31 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             padding: EdgeInsets.zero,
           ),
           const SizedBox(width: 4),
+          // Same as the order card: what was ordered, with the reference
+          // underneath for support calls.
           Expanded(
-            child: Text(
-              'Order #${_order.reference}',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF212429),
-              ),
-              overflow: TextOverflow.ellipsis,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _order.title,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF212429),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  'Order #${_order.reference}',
+                  maxLines: 1,
+                  style: const TextStyle(
+                      fontSize: 12, color: Color(0xFF888888)),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
         ],
@@ -479,14 +534,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         return 'Your order has been delivered. Enjoy!';
     }
     // Fallback for responses without a progress block.
-    switch (_order.status.toLowerCase()) {
+    switch (_order.displayStatus.toLowerCase()) {
       case 'pending':
         return 'Your order is waiting to be confirmed.';
       case 'processing':
       case 'accepted':
         return 'Your order is being prepared.';
-      case 'completed':
+      // 'delivered' = vendors handed items in; 'completed' = admin
+      // approved. Neither means the customer has it yet.
       case 'delivered':
+      case 'completed':
+        return 'Your items are packed and being prepared for dispatch.';
+      case 'in_transit':
+        return 'Your order is on its way to you.';
+      case 'received':
         return 'Your order has been delivered. Enjoy!';
       default:
         return 'Order placed on ${_formatDate(_order.orderDate ?? _order.createdAt)}';
@@ -518,6 +579,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         return 2;
       case 'completed':
         return 3;
+      case 'in_transit':
+        return 4;
+      case 'received':
+        return 5;
       default:
         return 0;
     }
@@ -1077,15 +1142,39 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _buildRemarks() {
+    final note = _order.customerNote;
     return _Card(
       title: 'Special Instructions',
       child: Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: Text(
-          _order.remarks ?? '',
-          style: const TextStyle(
-              fontSize: 14, color: Color(0xFF555555), height: 1.5),
-        ),
+        child: note != null
+            ? Text(
+                note,
+                style: const TextStyle(
+                    fontSize: 14, color: Color(0xFF555555), height: 1.5),
+              )
+            // Said plainly rather than left blank, so an empty section
+            // doesn't look like something failed to load.
+            : const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.notes_rounded,
+                      size: 18, color: Color(0xFFBDBDBD)),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'No special instructions were added to this order. '
+                      'Items will be shopped as listed.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF9E9E9E),
+                        fontStyle: FontStyle.italic,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -1217,6 +1306,11 @@ class _ItemRow extends StatelessWidget {
 
     final unavailable = item.isUnavailable;
     final forgone = item.isForgone;
+    // The vendor has bought it and handed it in ('completed' = it also
+    // passed admin checks).
+    final itemStatus = item.status.toLowerCase();
+    final shopped = !forgone && (itemStatus == 'delivered' || itemStatus == 'completed');
+    final beingShopped = !forgone && itemStatus == 'processing';
 
     return Column(
       children: [
@@ -1261,9 +1355,43 @@ class _ItemRow extends StatelessWidget {
                       style: const TextStyle(
                           fontSize: 12, color: Color(0xFF888888)),
                     ),
+                    if (shopped || beingShopped) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            shopped
+                                ? Icons.check_circle
+                                : Icons.shopping_basket_outlined,
+                            size: 14,
+                            color: shopped
+                                ? const Color(0xFF4CAF50)
+                                : const Color(0xFF2196F3),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            shopped ? 'Shopped' : 'Being shopped',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: shopped
+                                  ? const Color(0xFF4CAF50)
+                                  : const Color(0xFF2196F3),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
+              // A tick at a glance down the right edge of shopped lines.
+              if (shopped) ...[
+                const Icon(Icons.check_circle,
+                    size: 18, color: Color(0xFF4CAF50)),
+                const SizedBox(width: 6),
+              ],
               Text(
                 '₦${amount.toStringAsFixed(2)}',
                 style: TextStyle(

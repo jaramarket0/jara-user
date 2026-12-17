@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 class SummaryBreakdown extends StatelessWidget {
   final double itemsTotal;
   final double serviceChargePercentage;
+  /// How the fee was worked out, e.g. "10%" or "₦1,000 flat".
+  final String serviceChargeLabel;
   final double deliveryFee;
   final double mealPrep;
   final double total;
@@ -11,6 +13,7 @@ class SummaryBreakdown extends StatelessWidget {
     Key? key,
     required this.itemsTotal,
     required this.serviceChargePercentage,
+    this.serviceChargeLabel = '',
     required this.deliveryFee,
     required this.mealPrep,
     required this.total,
@@ -32,7 +35,8 @@ class SummaryBreakdown extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             const Text('Service Charge',style: TextStyle(fontSize: 12,fontWeight: FontWeight.w600,fontFamily: 'Poppins'),),
-            Text('\u20A6${serviceChargePercentage.toStringAsFixed(0)}(10%)'),
+            Text('\u20A6${serviceChargePercentage.toStringAsFixed(0)}'
+                '${serviceChargeLabel.isEmpty ? '' : ' ($serviceChargeLabel)'}'),
           ],
         ),
         const SizedBox(height: 8),

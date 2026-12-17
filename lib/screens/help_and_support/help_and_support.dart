@@ -1091,11 +1091,16 @@ class _HelpAndSupportState extends State<HelpAndSupport> {
             const SizedBox(height: 30),
 
             // ── Contact info + map ──
-            Row(
+            // The details take whatever width the 120px map leaves, so the
+            // row can't run off narrow screens or large font settings.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
               spacing: 10,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Column(
+                Flexible(
+                  child: Column(
                   spacing: 10,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1103,40 +1108,44 @@ class _HelpAndSupportState extends State<HelpAndSupport> {
                       spacing: 5,
                       children: [
                         SvgPicture.asset('assets/images/phone.svg'),
-                        const Text(
+                        Flexible(
+                          child: Text(
                           'www.jaramarket.com.ng',
                           style: TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w400),
-                        ),
+                        )),
                       ],
                     ),
                     Row(
                       spacing: 5,
                       children: [
                         SvgPicture.asset('assets/images/phone.svg'),
-                        const Text(
+                        Flexible(
+                          child: Text(
                           '+2347123456789',
                           style: TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w400),
-                        ),
+                        )),
                       ],
                     ),
                     Row(
                       spacing: 5,
                       children: [
                         SvgPicture.asset('assets/images/help_support.svg'),
-                        const Text(
+                        Flexible(
+                          child: Text(
                           'hello@jaramarket.com',
                           style: TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w400),
-                        ),
+                        )),
                       ],
                     ),
                     Row(
                       spacing: 5,
                       children: [
                         SvgPicture.asset('assets/images/office.svg'),
-                        Column(
+                        Flexible(
+                          child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: const [
                             Text(
@@ -1158,7 +1167,7 @@ class _HelpAndSupportState extends State<HelpAndSupport> {
                               ),
                             ),
                           ],
-                        ),
+                        )),
                       ],
                     ),
                     const SizedBox(width: 20),
@@ -1188,7 +1197,7 @@ class _HelpAndSupportState extends State<HelpAndSupport> {
                       ],
                     ),
                   ],
-                ),
+                )),
                 Column(
                   children: [
                     Container(
@@ -1209,7 +1218,7 @@ class _HelpAndSupportState extends State<HelpAndSupport> {
                   ],
                 ),
               ],
-            ),
+            )),
 
             const SizedBox(height: 50),
 

@@ -139,7 +139,12 @@ class CheckoutButtonPaystack extends StatelessWidget {
                       //if (success && context.mounted) Get.back();
                     },
                     onCancel: () async {
-                      Navigator.pop(context); // Close the dialog
+                      // Get.defaultDialog's cancel button calls back() itself
+                      // right after this runs. Popping here as well and
+                      // pushing straight away meant that back() closed the
+                      // address screen the moment it opened. So let GetX
+                      // close the dialog, then open the screen.
+                      await Future.delayed(Duration.zero);
                       await Get.to(() => CheckoutAddressChangeScreen(),
                           arguments: {'isFromProfile': true});
                       await onAddressChanged?.call();

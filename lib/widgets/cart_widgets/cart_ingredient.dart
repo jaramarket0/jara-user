@@ -199,21 +199,24 @@ class _CartItemCardState extends State<CartItemCard1> {
                             ),
                           );
                         }),
-                        SizedBox(
-                          width: 15,
-                        ),
-                        Text(
-                          widget.name,
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.bold),
+                        const SizedBox(width: 10),
+                        // Long food names (plus the Corporate tag) used to
+                        // push the add button off the right edge; the name
+                        // now takes what is left and ellipsizes.
+                        Flexible(
+                          child: Text(
+                            widget.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
                         ),
                         if (_isCorporate) ...[
                           const SizedBox(width: 6),
                           const ShoppingTypeTag(type: ShoppingType.corporate),
                         ],
-                        SizedBox(
-                          width: 15,
-                        ),
+                        const SizedBox(width: 10),
                         IconButton(
                           icon: Icon(
                             Icons.add,

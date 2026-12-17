@@ -306,15 +306,18 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     // int selectedCount = ingredientSelected.where((selected) => selected).length;
 
     return Scaffold(
-      floatingActionButton: Row(
+      // Centred, with the two buttons sharing the width. Fixed 162.5px
+      // buttons plus a 30px offset came to 370px and overflowed 360px-wide
+      // phones.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(
-            width: 30,
-          ),
-          SizedBox(
+          Expanded(
+            child: SizedBox(
             height: _fabHeight,
-            width: 162.5,
             child: ElevatedButton.icon(
               onPressed: _openRecipeVideo,
               icon: SvgPicture.asset('assets/images/camera.svg'),
@@ -334,9 +337,10 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),
-          ),
-          const SizedBox(width: 15),
-          AppTour.step(
+          )),
+          const SizedBox(width: 12),
+          Expanded(
+            child: AppTour.step(
             key: _addToCartTourKey,
             scope: AppTour.foodDetail,
             title: 'Add to cart',
@@ -344,7 +348,6 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                 'Tap Buy Ingredients to add everything this recipe needs to your cart in one go.',
             child: SizedBox(
             height: _fabHeight,
-            width: 162.5,
             child: ElevatedButton(
               onPressed: () {
                 //selectedCount >= 5
@@ -395,7 +398,9 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
             ),
           ),
           ),
+          ),
         ],
+      ),
       ),
       backgroundColor: Colors.white,
       appBar: CustomAppBar(

@@ -7,6 +7,8 @@ class OtpVerificationController extends GetxController {
 ApiService apiService = ApiService(Duration(seconds: 60 * 5));
   RxBool isLoading = false.obs;
   RxBool showCountdown = false.obs;
+  /// Bumped on each resend so the countdown widget restarts from the top.
+  RxInt countdownRun = 0.obs;
 TextEditingController otpController = TextEditingController();
 
 
@@ -64,9 +66,14 @@ TextEditingController otpController = TextEditingController();
 
       // You might need to implement a resend OTP endpoint in your API service
       // For now, we'll use the login endpoint to trigger a new OTP
-      final response = await apiService.resendOtp(resendData);
+      // purpose=reset gets the short password-reset expiry on the backend.
+      final response =
+          await apiService.resendOtp({...resendData, 'purpose': 'reset'});
 
-      if (response.statusCode == 200) {
+      // The backend answers 201 on success; treating only 200 as success
+      // showed "Failed to resend code" for codes that had been sent.
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        countdownRun.value++;
         ScaffoldMessenger.of(Get.context!).showSnackBar(
           const SnackBar(content: Text('A new code has been sent to your email.')),
         );

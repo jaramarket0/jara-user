@@ -30,18 +30,59 @@ class OrdersController extends GetxController {
     {'key': 'cancelled', 'label': 'Cancelled'},
   ];
 
+  /// Which tab an order belongs in, from the customer's point of view.
+  /// The backend has more statuses than there are tabs, and matching them
+  /// one-to-one left delivered / in_transit / received orders in no tab at
+  /// all -- a received order never showed up under Completed.
+  ///   pending                                   -> Pending
+  ///   processing, delivered (vendors handed in),
+  ///   completed (admin approved), in_transit    -> Shopping (in progress)
+  ///   received                                  -> Completed
+  ///   cancelled                                 -> Cancelled
+  static String tabFor(String status) {
+    switch (status.toLowerCase()) {
+      case 'pending':
+        return 'pending';
+      case 'cancelled':
+        return 'cancelled';
+      case 'received':
+        return 'completed';
+      default:
+        // processing, accepted, delivered, completed, in_transit, and any
+        // new in-flight status the backend adds later.
+        return 'processing';
+    }
+  }
+
+  /// Tab for an order, preferring the server's progress stage: it moves to
+  /// "shopping" as soon as ONE vendor accepts, while the raw status stays
+  /// "pending" until every item is taken -- which kept part-shopped orders
+  /// out of the Shopping tab.
+  static String tabForOrder(OrderData o) {
+    switch (o.progress?.stage) {
+      case 'placed':
+        return 'pending';
+      case 'cancelled':
+        return 'cancelled';
+      case 'delivered':
+        return 'completed';
+      case null:
+        return tabFor(o.displayStatus);
+      default:
+        return 'processing';
+    }
+  }
+
   List<OrderData> get filteredOrders {
     if (selectedStatus.value == 'all') return allOrders;
     return allOrders
-        .where((o) => o.status.toLowerCase() == selectedStatus.value)
+        .where((o) => tabForOrder(o) == selectedStatus.value)
         .toList();
   }
 
   int countForStatus(String status) {
     if (status == 'all') return allOrders.length;
-    return allOrders
-        .where((o) => o.status.toLowerCase() == status)
-        .length;
+    return allOrders.where((o) => tabForOrder(o) == status).length;
   }
 
   @override
@@ -71,31 +112,40 @@ class OrdersController extends GetxController {
     }
   }
 
+  /// Asks first, then cancels. Only offered while the server says the order
+  /// can still be cancelled (no vendor has taken any item yet).
+  Future<bool> confirmAndCancel(OrderData order) async {
+    final yes = await Get.dialog<bool>(AlertDialog(
+      title: const Text('Cancel this order?'),
+      content: Text(
+          '${order.title} will be cancelled and ${order.formattedTotal} '
+          'refunded to your wallet.'),
+      actions: [
+        TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('Keep order')),
+        TextButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('Cancel order',
+                style: TextStyle(color: Color(0xFFF44336)))),
+      ],
+    ));
+    if (yes != true) return false;
+    return cancelOrder(order.id);
+  }
+
   Future<bool> cancelOrder(int orderId) async {
     isCancelling.value = true;
     try {
       final response = await _api.cancelOrder(orderId.toString());
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final idx = allOrders.indexWhere((o) => o.id == orderId);
-        if (idx != -1) {
-          final updated = allOrders[idx];
-          allOrders[idx] = OrderData(
-            id: updated.id,
-            reference: updated.reference,
-            orderDate: updated.orderDate,
-            deliveryType: updated.deliveryType,
-            shippingFee: updated.shippingFee,
-            serviceCharge: updated.serviceCharge,
-            vat: updated.vat,
-            total: updated.total,
-            remarks: updated.remarks,
-            mealPrep: updated.mealPrep,
-            status: 'cancelled',
-            addressId: updated.addressId,
-            createdAt: updated.createdAt,
-            items: updated.items,
-          );
-        }
+        // Reload rather than patch locally, so the card shows the server's
+        // state (cancelled, refunded, no longer cancellable).
+        await fetchOrders();
+        Get.snackbar('Order cancelled',
+            'Your payment has been refunded to your wallet.',
+            backgroundColor: const Color(0xFF4CAF50), colorText: Colors.white,
+            snackPosition: SnackPosition.TOP);
         return true;
       }
       final body = jsonDecode(response.body);

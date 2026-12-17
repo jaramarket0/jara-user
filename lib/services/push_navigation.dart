@@ -8,6 +8,9 @@ import 'package:jara_market/config/routes.dart';
 import 'package:jara_market/screens/orders_screen/models/order_model.dart';
 import 'package:jara_market/screens/orders_screen/order_detail_screen.dart';
 import 'package:jara_market/services/api_service.dart';
+import 'package:jara_market/screens/help_and_support/help_and_support.dart';
+import 'package:jara_market/screens/notification/app_notification_screen.dart';
+import 'package:jara_market/screens/wallet_screen/wallet_screen.dart';
 
 /// Where a tapped push should take the customer.
 ///
@@ -21,13 +24,37 @@ Future<void> handlePushTap(Map<String, dynamic> data) async {
   myLog.log('Push tapped: type=$type order_id=$orderId');
 
   switch (type) {
+    case 'order_placed':
     case 'order_item_unavailable':
+    case 'order_item_forgone':
     case 'order_status':
     case 'order_item_status':
       await _openOrder(orderId);
       break;
+    case 'payment':
+      Get.to(() => const WalletScreen());
+      break;
+    case 'ticket_reply':
+      Get.to(() => const HelpAndSupport());
+      break;
     default:
-      break; // nothing specific to open
+      // General announcements, and anything new the backend adds later:
+      // the notifications list at least shows the message itself.
+      Get.to(() => const NotificationsScreen());
+      break;
+  }
+}
+
+/// Tap on a notification the app itself displayed (a push that arrived
+/// while the app was open is re-shown as a local notification). Its payload
+/// is the push's data map as JSON.
+Future<void> handleLocalNotificationTap(String? payload) async {
+  if (payload == null || payload.isEmpty) return;
+  try {
+    final data = jsonDecode(payload);
+    if (data is Map) await handlePushTap(Map<String, dynamic>.from(data));
+  } catch (e) {
+    myLog.log('Local notification tap: bad payload $payload — $e');
   }
 }
 

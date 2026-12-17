@@ -51,6 +51,7 @@ class CartController extends GetxController {
     // No arguments: the endpoint falls back to the customer's default
     // address, which is the same address checkout will pre-select.
     loadDeliveryFee();
+    loadServiceFeeTiers();
   }
 
   Future<void> fetchCorporateMinPrice() async {
@@ -344,16 +345,71 @@ class CartController extends GetxController {
 //   return calculatedServiceChargeForFood + (ingredientList.isNotEmpty ? calculatedServiceCharge : 0.0 ) ;
 // }
 
-  /// Tiered service fee:
-  /// up to ₦10k → flat ₦1,000 | ₦10k–₦100k → 10% | ₦100k–₦500k → 8%
-  /// ₦500k–₦1m → 7% | above ₦1m → 5%
+  /// Service fee bands, loaded from the server (admin-editable) so the cart
+  /// quotes what the order will be charged. These defaults mirror the
+  /// server's seeded bands and are only used until the fetch succeeds.
+  final RxList<ServiceFeeTier> serviceFeeTiers = <ServiceFeeTier>[
+    ServiceFeeTier(min: 0, max: 10000, flat: true, value: 1000),
+    ServiceFeeTier(min: 10000, max: 100000, flat: false, value: 10),
+    ServiceFeeTier(min: 100000, max: 500000, flat: false, value: 8),
+    ServiceFeeTier(min: 500000, max: 1000000, flat: false, value: 7),
+    ServiceFeeTier(min: 1000000, max: null, flat: false, value: 5),
+  ].obs;
+
+  Future<void> loadServiceFeeTiers() async {
+    try {
+      final res = await _apiService.fetchServiceFeeTiers();
+      if (res.statusCode != 200) return;
+      final data = jsonDecode(res.body)['data'];
+      if (data is! List || data.isEmpty) return;
+      serviceFeeTiers.assignAll(data
+          .whereType<Map>()
+          .map((t) => ServiceFeeTier(
+                min: double.tryParse('${t['min_amount']}') ?? 0,
+                max: t['max_amount'] == null
+                    ? null
+                    : double.tryParse('${t['max_amount']}'),
+                flat: t['fee_type'] == 'flat',
+                value: double.tryParse('${t['value']}') ?? 0,
+              )));
+      recalculateTotals();
+      cartItems.refresh();
+      update();
+    } catch (e) {
+      myLog.log('loadServiceFeeTiers failed, keeping current bands: $e');
+    }
+  }
+
+  /// The band a subtotal falls in. Same rule as the server: a band applies
+  /// when min < subtotal <= max (no max = no upper bound).
+  ServiceFeeTier? serviceFeeTierFor(double amount) {
+    if (amount <= 0) return null;
+    ServiceFeeTier? match;
+    for (final t in serviceFeeTiers) {
+      if (amount > t.min && (t.max == null || amount <= t.max!)) {
+        if (match == null || t.min > match.min) match = t;
+      }
+    }
+    return match;
+  }
+
   double _serviceChargeFor(double amount) {
-    if (amount <= 0) return 0.0;
-    if (amount <= 10000) return 1000.0;
-    if (amount <= 100000) return amount * 0.10;
-    if (amount <= 500000) return amount * 0.08;
-    if (amount <= 1000000) return amount * 0.07;
-    return amount * 0.05;
+    final tier = serviceFeeTierFor(amount);
+    if (tier == null) return 0.0;
+    return tier.flat ? tier.value : amount * tier.value / 100;
+  }
+
+  /// How the current fee is worked out, e.g. "10%" or "₦1,000 flat", for
+  /// the checkout summary.
+  String get serviceChargeLabel {
+    final tier = serviceFeeTierFor(totalItems.value);
+    if (tier == null) return '';
+    String n(double v) => v == v.roundToDouble()
+        ? v.toStringAsFixed(0)
+        : v.toStringAsFixed(2);
+    return tier.flat
+        ? '\u20A6${n(tier.value).replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (m) => ',')} flat'
+        : '${n(tier.value)}%';
   }
 
   double get calculatedServiceCharge {
@@ -614,4 +670,16 @@ class CartController extends GetxController {
     ;
     return [];
   }
+}
+
+
+/// One service fee band: a flat fee, or a percentage of the subtotal.
+class ServiceFeeTier {
+  final double min;
+  final double? max;
+  final bool flat;
+  final double value;
+
+  const ServiceFeeTier(
+      {required this.min, required this.max, required this.flat, required this.value});
 }

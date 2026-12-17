@@ -76,6 +76,10 @@ class OrderData {
   final String? riderName;
   final String? riderPhone;
 
+  /// The server's answer to "can the customer still cancel?": true until any
+  /// vendor takes any item.
+  final bool canCancel;
+
   OrderData({
     required this.id,
     required this.reference,
@@ -95,6 +99,7 @@ class OrderData {
     this.deliveryCode,
     this.riderName,
     this.riderPhone,
+    this.canCancel = false,
   });
 
   factory OrderData.fromJson(Map<String, dynamic> json) {
@@ -126,7 +131,45 @@ class OrderData {
       deliveryCode: json['delivery_code']?.toString(),
       riderName: json['rider_name']?.toString(),
       riderPhone: json['rider_phone']?.toString(),
+      canCancel: json['can_cancel'] == true,
     );
+  }
+
+  /// What the customer ordered, for the order card's heading: the food
+  /// names (an order line per ingredient carries its dish), or the
+  /// ingredients for an ingredients-only order.
+  String get title {
+    final foods = <String>[];
+    for (final i in items) {
+      final name = (i.productName ?? '').trim();
+      if (name.isNotEmpty && !foods.contains(name)) foods.add(name);
+    }
+    if (foods.isEmpty) return itemsSummary;
+    if (foods.length <= 2) return foods.join(' & ');
+    return '${foods.take(2).join(', ')} +${foods.length - 2} more';
+  }
+
+  /// The customer's own note, or null when they didn't write one. Older
+  /// app versions sent a "This is a sample order" placeholder for an empty
+  /// note; that is treated as no note.
+  String? get customerNote {
+    final note = (remarks ?? '').trim();
+    if (note.isEmpty || note.toLowerCase() == 'this is a sample order') {
+      return null;
+    }
+    return note;
+  }
+
+  /// The status to show the customer. The backend keeps an order "pending"
+  /// until EVERY item is accepted, so an order whose shopping has already
+  /// started would still read "Pending" -- the server's progress stage
+  /// knows better.
+  String get displayStatus {
+    if (status.toLowerCase() == 'pending' &&
+        (progress?.stage == 'shopping' || (progress?.acceptedItems ?? 0) > 0)) {
+      return 'processing';
+    }
+    return status;
   }
 
   /// True when there is a rider at or near the door and a code to hand over.

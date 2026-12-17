@@ -295,6 +295,21 @@ class ApiService extends GetConnect {
     return response;
   }
 
+  /// Ask us to add a food the customer searched for and couldn't find.
+  Future<http.Response> requestFood(String name) async {
+    return authHttpClient
+        .post(_uri('/food-requests'),
+            headers: await _authHeaders(), body: jsonEncode({'name': name}))
+        .timeout(timeout);
+  }
+
+  /// Service fee bands the admin manages; the server charges by these.
+  Future<http.Response> fetchServiceFeeTiers() async {
+    return authHttpClient.get(_uri('/service-fee-tiers'), headers: {
+      'Accept': 'application/json',
+    }).timeout(timeout);
+  }
+
   /// Referral totals: paid so far, pending on friends' orders, friends invited.
   Future<http.Response> fetchReferralEarnings() async {
     return authHttpClient

@@ -731,6 +731,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     itemsTotal: widget.totalAmount,
                     serviceChargePercentage:
                         cartController.calculatedServiceCharge,
+                    serviceChargeLabel: cartController.serviceChargeLabel,
                     deliveryFee: cartController.shippingCost.value,
                     total: widget.totalAmount,
                   ),

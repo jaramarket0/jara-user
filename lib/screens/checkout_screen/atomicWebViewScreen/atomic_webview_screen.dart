@@ -20,11 +20,28 @@ class AtomicWebViewScreen extends StatefulWidget {
 class _AtomicWebViewScreenState extends State<AtomicWebViewScreen> {
   WebViewController webViewController = WebViewController();
   InAppWebViewController? webViewController1;
+  /// Where Paystack sends the browser after a successful payment. It is only
+  /// a marker (the backend's default callback); nothing is served there, so
+  /// the navigation is cancelled before it loads -- letting it load is what
+  /// left a "Webpage not available" page behind the success card.
   final String callback_url = "http://127.0.0.1:8000";
 
   /// The callback URL can settle more than once; without this the success
   /// dialog stacks on itself.
   bool _handledSuccess = false;
+
+  bool _isCallback(Uri? url) =>
+      url != null && url.toString().startsWith(callback_url);
+
+  void _onFunded() {
+    if (_handledSuccess || !mounted) return;
+    // Swap the web view out so nothing from the payment page (or an error
+    // page) sits behind the success card.
+    setState(() => _handledSuccess = true);
+    walletController.fetchWallet();
+    walletController.fetchTransactions();
+    _showFundingSuccess();
+  }
 
   void _showFundingSuccess() {
     Get.dialog(
@@ -104,26 +121,49 @@ class _AtomicWebViewScreenState extends State<AtomicWebViewScreen> {
                   fontFamily: 'Poppins',
                   fontWeight: FontWeight.w600,
                   fontSize: 14))),
-      body: InAppWebView(
-        key: webViewKey,
-        initialUrlRequest: URLRequest(url: WebUri(widget.url ?? '')),
-        onWebViewCreated: (controller) {
-          webViewController1 = controller;
-        },
-        onLoadStop: (controller, url) {
-          print("Loaded URL: $url");
-          if (url.toString().startsWith(callback_url)) {
-            // Funded. Popping back up the stack lands the customer in the
-            // funding flow they just finished, which reads as "it didn't
-            // work" -- so offer an explicit way onward instead.
-            if (_handledSuccess) return;   // onLoadStop can fire more than once
-            _handledSuccess = true;
-            walletController.fetchWallet();
-            walletController.fetchTransactions();
-            _showFundingSuccess();
-          }
-        },
-      ),
+      // Funded: a plain confirmation backdrop behind the success card.
+      // Popping back up the stack would land the customer in the funding
+      // flow they just finished, which reads as "it didn't work", so the
+      // card offers an explicit way onward instead.
+      body: _handledSuccess
+          ? const ColoredBox(
+              color: Colors.white,
+              child: Center(
+                child: Icon(Icons.check_circle,
+                    color: Color(0xFF4CAF50), size: 72),
+              ),
+            )
+          : InAppWebView(
+              key: webViewKey,
+              initialUrlRequest: URLRequest(url: WebUri(widget.url ?? '')),
+              initialSettings:
+                  InAppWebViewSettings(useShouldOverrideUrlLoading: true),
+              onWebViewCreated: (controller) {
+                webViewController1 = controller;
+              },
+              // Catch the redirect to the callback before it loads.
+              shouldOverrideUrlLoading: (controller, action) async {
+                if (_isCallback(action.request.url)) {
+                  _onFunded();
+                  return NavigationActionPolicy.CANCEL;
+                }
+                return NavigationActionPolicy.ALLOW;
+              },
+              // Fallbacks for redirects a platform doesn't route through
+              // shouldOverrideUrlLoading: stop the load and finish anyway.
+              onLoadStart: (controller, url) {
+                if (_isCallback(url)) {
+                  controller.stopLoading();
+                  _onFunded();
+                }
+              },
+              onReceivedError: (controller, request, error) {
+                if (_isCallback(request.url)) _onFunded();
+              },
+              onLoadStop: (controller, url) {
+                if (_isCallback(url)) _onFunded();
+              },
+            ),
     );
 
     // return WebView(

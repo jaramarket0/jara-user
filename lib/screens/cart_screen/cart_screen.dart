@@ -64,6 +64,13 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     _initializeRecorder();
+    // The CartController is created in main(), before login, so the fee it
+    // fetched then was the anonymous ₦2,000 default. Re-price on every
+    // visit: signed in, the backend uses the same default address checkout
+    // pre-selects, so cart and checkout show the same dispatch fee.
+    controller.loadDeliveryFee();
+    // Fee bands are admin-editable; pick up any change since app start.
+    controller.loadServiceFeeTiers();
     // getName();
   }
 

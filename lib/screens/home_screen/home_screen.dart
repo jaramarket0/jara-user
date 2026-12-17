@@ -2494,8 +2494,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onSearchChanged() {
-    // Rebuild to show/hide the clear (X) icon reactively
-    setState(() {});
+    // The clear (X) icon listens to the text itself (see suffixIcon), so
+    // typing no longer rebuilds the whole home screen.
   }
 
   @override
@@ -2664,15 +2664,20 @@ class _HomeScreenState extends State<HomeScreen> {
                                 decoration: InputDecoration(
                                   hintText: 'Search foods, ingredients...',
                                   prefixIcon: const Icon(Icons.search),
-                                  suffixIcon: _searchController.text.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(Icons.clear),
-                                          onPressed: () {
-                                            _searchController.clear();
-                                            controller.clearSearch();
-                                          },
-                                        )
-                                      : null,
+                                  suffixIcon:
+                                      ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _searchController,
+                                    builder: (_, value, __) => value
+                                            .text.isEmpty
+                                        ? const SizedBox.shrink()
+                                        : IconButton(
+                                            icon: const Icon(Icons.clear),
+                                            onPressed: () {
+                                              _searchController.clear();
+                                              controller.clearSearch();
+                                            },
+                                          ),
+                                  ),
                                   filled: true,
                                   fillColor: Colors.grey[100],
                                   border: OutlineInputBorder(
@@ -2734,51 +2739,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: Obx(() {
                           if (controller.isSearching.value) {
-                            return controller.isLoading.value
+                            return controller.isSearchLoading.value
                                 ? const Center(
                                     child: CircularProgressIndicator(
                                       color: Color(0xFFFBBC05),
                                     ),
                                   )
                                 : controller.searchResults.isEmpty
-                                    ? Center(
-                                        child: Text(
-                                          'No results for "${_searchController.text}"',
-                                          style: const TextStyle(
-                                              color: Colors.grey),
-                                        ),
+                                    ? _FoodNotFound(
+                                        query: _searchController.text.trim(),
+                                        controller: controller,
                                       )
-                                    : ListView.builder(
-                                        itemCount:
-                                            controller.searchResults.length,
-                                        itemBuilder: (context, index) {
-                                          var product =
-                                              controller.searchResults[index];
-                                          return ListTile(
-                                            title: Text(product.name ?? ''),
-                                            subtitle:
-                                                Text('₦${product.price ?? ''}'),
-                                            leading: product.imageUrl != null &&
-                                                    product.imageUrl!.isNotEmpty
-                                                ? CachedNetworkImage(
-                                                    imageUrl: product.imageUrl!,
-                                                    width: 50,
-                                                    height: 50,
-                                                    fit: BoxFit.cover,
-                                                    placeholder: (context,
-                                                            url) =>
-                                                        CircularProgressIndicator(),
-                                                    errorWidget:
-                                                        (context, url, error) =>
-                                                            Icon(Icons.error),
-                                                  )
-                                                : Icon(Icons.image),
-                                            onTap: () {
-                                              // Navigate to product detail if needed
-                                            },
-                                          );
-                                        },
-                                      );
+                                    : _buildGroupedSearchResults();
                           } else {
                             return SmartRefresher(
                               controller: _refreshController,
@@ -3204,69 +3176,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     itemBuilder: (context, index) {
                       final product = products[index];
 
-                      final tile = GestureDetector(
-                        onTap: () {
-                          _showProductDialog(context, products, index);
-                        },
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              padding: EdgeInsets.all(
-                                product.imageUrl != null ? 0 : 5,
-                              ),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Colors.grey[200],
-                              ),
-                              child: Center(
-                                child: product.imageUrl != null
-                                    ? ClipOval(
-                                        child: CachedNetworkImage(
-                                          imageUrl: product.imageUrl.toString(),
-                                          placeholder: (context, url) =>
-                                              const Padding(
-                                            padding: EdgeInsets.all(8.0),
-                                            child: Center(
-                                              child: SpinKitPulse(
-                                                color: Color(0xFFFF9800),
-                                                size: 24.0,
-                                              ),
-                                            ),
-                                          ),
-                                          errorWidget: (context, url, error) =>
-                                              const Icon(Icons.error),
-                                          width: 44,
-                                          height: 44,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      )
-                                    : SvgPicture.asset(
-                                        'assets/images/product_image.svg'),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            // Two lines with a real ellipsis, rather than
-                            // chopping every name at 7 characters whatever
-                            // room the cell actually has.
-                            Expanded(
-                              child: Text(
-                                product.name.toString(),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  height: 1.15,
-                                  fontWeight: FontWeight.w400,
-                                  fontFamily: 'Roboto',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
+                      final tile = _foodTile(context, products, index);
                       // Only the very first food is a tour step.
                       if (categoryIndex != 0 || index != 0) return tile;
                       return AppTour.step(
@@ -3282,6 +3192,136 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
         ],
       ),
+    );
+  }
+
+  /// One food on the home grid (and in grouped search results): its picture
+  /// in a circle and its name. Tapping starts the Individual/Corporate flow.
+  Widget _foodTile(BuildContext context, List products, int index) {
+    final product = products[index];
+    return GestureDetector(
+      onTap: () {
+        _showProductDialog(context, products, index);
+      },
+      child: Column(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            padding: EdgeInsets.all(
+              product.imageUrl != null ? 0 : 5,
+            ),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.grey[200],
+            ),
+            child: Center(
+              child: product.imageUrl != null
+                  ? ClipOval(
+                      child: CachedNetworkImage(
+                        imageUrl: product.imageUrl.toString(),
+                        placeholder: (context, url) =>
+                            const Padding(
+                          padding: EdgeInsets.all(8.0),
+                          child: Center(
+                            child: SpinKitPulse(
+                              color: Color(0xFFFF9800),
+                              size: 24.0,
+                            ),
+                          ),
+                        ),
+                        errorWidget: (context, url, error) =>
+                            const Icon(Icons.error),
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : SvgPicture.asset(
+                      'assets/images/product_image.svg'),
+            ),
+          ),
+          const SizedBox(height: 4),
+          // Two lines with a real ellipsis, rather than
+          // chopping every name at 7 characters whatever
+          // room the cell actually has.
+          Expanded(
+            child: Text(
+              product.name.toString(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.15,
+                fontWeight: FontWeight.w400,
+                fontFamily: 'Roboto',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Search results laid out like the home page: one section per category,
+  /// its name as the heading, its matching foods in the same grid of tiles.
+  Widget _buildGroupedSearchResults() {
+    final groups = <String, List<dynamic>>{};
+    for (final p in controller.searchResults) {
+      final name = controller.categoryNameFor(p) ?? 'Other foods';
+      groups.putIfAbsent(name, () => []).add(p);
+    }
+    // Real categories first, the catch-all last.
+    final names = groups.keys.toList()
+      ..sort((a, b) => a == 'Other foods'
+          ? 1
+          : b == 'Other foods'
+              ? -1
+              : 0);
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: names.length,
+      itemBuilder: (context, i) {
+        final foods = groups[names[i]]!;
+        final rows = (foods.length / _gridColumns).ceil();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8.0),
+              child: Text(
+                names[i],
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontFamily: 'Roboto',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: rows * _gridRowExtent + (rows - 1) * _gridRowSpacing,
+              child: GridView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                itemCount: foods.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _gridColumns,
+                  crossAxisSpacing: 4.0,
+                  mainAxisSpacing: _gridRowSpacing,
+                  mainAxisExtent: _gridRowExtent,
+                ),
+                itemBuilder: (context, index) =>
+                    _foodTile(context, foods, index),
+              ),
+            ),
+            if (i < names.length - 1)
+              Divider(height: 24, thickness: 0.5, color: Colors.grey[400]),
+          ],
+        );
+      },
     );
   }
 
@@ -3477,6 +3517,110 @@ class _DeliveryPinRow extends StatelessWidget {
             const Icon(Icons.chevron_right, size: 18, color: Colors.black38),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Search came back empty: say so, and let the customer ask us to add it.
+class _FoodNotFound extends StatelessWidget {
+  final String query;
+  final HomeController controller;
+
+  const _FoodNotFound({required this.query, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Obx(() {
+          final requested =
+              controller.requestedFoods.contains(query.toLowerCase());
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFFFF3E0),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  requested
+                      ? Icons.check_circle_rounded
+                      : Icons.search_off_rounded,
+                  size: 32,
+                  color: requested
+                      ? const Color(0xFF4CAF50)
+                      : const Color(0xFFFFAA00),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                requested
+                    ? 'Request received'
+                    : 'We couldn\'t find "$query"',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF212429),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                requested
+                    ? 'Thanks for letting us know. We\'ll look into adding '
+                        '"$query" to the menu.'
+                    : 'It isn\'t on our menu yet. Request it and we\'ll make '
+                        'plans to add it.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: Color(0xFF888888),
+                ),
+              ),
+              if (!requested && query.length >= 2) ...[
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 46,
+                  child: ElevatedButton.icon(
+                    onPressed: controller.isRequestingFood.value
+                        ? null
+                        : () => controller.requestFood(query),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFFAA00),
+                      disabledBackgroundColor: const Color(0xFFFFD380),
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: controller.isRequestingFood.value
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.add_comment_outlined,
+                            size: 18, color: Colors.white),
+                    label: const Text(
+                      'Request this food',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }),
       ),
     );
   }

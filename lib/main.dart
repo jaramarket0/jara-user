@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io' show Platform;
 // lib/main.dart
@@ -81,6 +82,8 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
         id: notification.hashCode, // named param (v20+)
         title: notification.title,
         body: notification.body,
+        // The push's data, so tapping the popup can open the right screen.
+        payload: jsonEncode(message.data),
         notificationDetails: const NotificationDetails(
           // renamed param (v20+)
           android: AndroidNotificationDetails(
@@ -117,6 +120,8 @@ void _handleForegroundMessage(RemoteMessage message) {
         id: notification.hashCode, // named param (v20+)
         title: notification.title,
         body: notification.body,
+        // The push's data, so tapping the popup can open the right screen.
+        payload: jsonEncode(message.data),
         notificationDetails: const NotificationDetails(
           // renamed param (v20+)
           android: AndroidNotificationDetails(
@@ -234,6 +239,16 @@ Future<void> _setupFcmInBackground(SendTokenService sendTokenService) async {
     }
 
     FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+    // Taps on the popups the app shows for pushes received while it's open.
+    // Nothing listened to this stream before, so those taps did nothing.
+    selectNotificationStream.stream
+        .listen((response) => handleLocalNotificationTap(response.payload));
+    // A popup tapped while the app was closed launches it; route that too.
+    final launch =
+        await flutterLocalNotificationsPlugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      handleLocalNotificationTap(launch!.notificationResponse?.payload);
+    }
     FirebaseMessaging.onMessageOpenedApp.listen((msg) {
       myLog.log('Message clicked!: $msg');
       handlePushTap(msg.data);

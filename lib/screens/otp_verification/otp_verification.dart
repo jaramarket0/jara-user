@@ -87,7 +87,10 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
             ),
             Obx(() {
               return controller.showCountdown.value
-                  ? const CountdownTimer(duration: Duration(minutes: 15))
+                  // Matches the backend's 2-minute reset-code expiry.
+                  ? CountdownTimer(
+                      key: ValueKey(controller.countdownRun.value),
+                      duration: const Duration(minutes: 2))
                   : const SizedBox.shrink();
             }),
             const Spacer(),

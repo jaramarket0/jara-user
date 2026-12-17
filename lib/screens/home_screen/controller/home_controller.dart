@@ -26,6 +26,11 @@ class HomeController extends GetxController {
   RxBool isLoading1 = false.obs;
   RxBool get isLoading => _isLoading;
 
+  /// Search's own spinner. It used to set the page-wide loader, which the
+  /// whole home screen watches -- so every search blanked the page,
+  /// dropped the keyboard and rebuilt everything.
+  final RxBool isSearchLoading = false.obs;
+
   // Pagination state
   int _currentPage = 1;
   int _lastPage    = 1;
@@ -237,7 +242,7 @@ class HomeController extends GetxController {
   Future<void> searchProducts(String query, String lgaId, String stateId) async {
     _latestSearchQuery = query;
     isSearching.value = true;
-    _isLoading.value  = true;
+    isSearchLoading.value = true;
     try {
       // Search is gated on location server-side exactly like browsing is, so
       // it has to carry coordinates too -- otherwise every search comes back
@@ -260,8 +265,19 @@ class HomeController extends GetxController {
       if (query != _latestSearchQuery) return; // superseded by a newer search
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
-        if (decoded['data'] != null) {
-          searchResults.value = (decoded['data'] as List)
+        // The endpoint paginates, so the list sits one level down
+        // ({data: {data: [...], current_page: ...}}), and the location gate
+        // answers {data: {items: [], available: false}}. Casting `data`
+        // straight to a List threw on both, so every food search failed.
+        final payload = decoded['data'];
+        final list = payload is List
+            ? payload
+            : payload is Map
+                ? (payload['data'] ?? payload['items'])
+                : null;
+        if (list is List) {
+          searchResults.value = list
+              .whereType<Map<String, dynamic>>()
               .map((e) => Products.fromJson(e))
               .toList();
         } else {
@@ -281,9 +297,51 @@ class HomeController extends GetxController {
       searchResults.clear();
     } finally {
       if (query == _latestSearchQuery) {
-        _isLoading.value = false;
+        isSearchLoading.value = false;
       }
     }
+  }
+
+  /// Searches the customer has already asked us to add, so the button
+  /// turns into a confirmation instead of inviting duplicate taps.
+  final RxSet<String> requestedFoods = <String>{}.obs;
+  final RxBool isRequestingFood = false.obs;
+
+  Future<void> requestFood(String name) async {
+    final key = name.trim().toLowerCase();
+    if (key.isEmpty || requestedFoods.contains(key)) return;
+    isRequestingFood.value = true;
+    try {
+      final res = await apiService.requestFood(name.trim());
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        requestedFoods.add(key);
+        AppFeedback.showSuccess(
+            'Thanks! We\'ve noted your request for "${name.trim()}".');
+      } else {
+        AppFeedback.showApiError(res,
+            fallback: 'We couldn\'t send your request. Please try again.');
+      }
+    } catch (e) {
+      AppFeedback.showError(e,
+          fallback: 'We couldn\'t send your request. Please try again.');
+    } finally {
+      isRequestingFood.value = false;
+    }
+  }
+
+  /// Category name for a search result, from the categories the home screen
+  /// has loaded: by the food's category ids, or failing that, whichever
+  /// loaded category lists the food. Null when neither knows it.
+  String? categoryNameFor(Products p) {
+    for (final id in p.categoryIds) {
+      for (final c in category) {
+        if (c.id == id && (c.name ?? '').isNotEmpty) return c.name;
+      }
+    }
+    for (final c in category) {
+      if ((c.products ?? const []).any((x) => x.id == p.id)) return c.name;
+    }
+    return null;
   }
 
   void clearSearch() {
